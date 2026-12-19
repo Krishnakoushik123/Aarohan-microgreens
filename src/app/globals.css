@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  --forest-950: #0c1f16;
+  --forest-900: #132e21;
+  --forest-800: #1b402e;
+  --forest-700: #25563e;
+  --leaf-600: #3d7a52;
+  --leaf-500: #4f9465;
+  --leaf-400: #76b487;
+  --lime-500: #74c043;
+  --lime-400: #9be066;
+  --lime-300: #c7f29f;
+  --cream-50: #faf7f2;
+  --cream-100: #f3eee5;
+  --cream-200: #e7dfd1;
+  --stone-700: #464e47;
+  --stone-500: #6c756d;
+}
+
+@theme inline {
+  --color-forest-950: var(--forest-950);
+  --color-forest-900: var(--forest-900);
+  --color-forest-800: var(--forest-800);
+  --color-forest-700: var(--forest-700);
+  --color-leaf-600: var(--leaf-600);
+  --color-leaf-500: var(--leaf-500);
+  --color-leaf-400: var(--leaf-400);
+  --color-lime-500: var(--lime-500);
+  --color-lime-400: var(--lime-400);
+  --color-lime-300: var(--lime-300);
+  --color-cream-50: var(--cream-50);
+  --color-cream-100: var(--cream-100);
+  --color-cream-200: var(--cream-200);
+  --color-stone-700: var(--stone-700);
+  --color-stone-500: var(--stone-500);
+  --font-serif: var(--font-cormorant);
+  --font-sans: var(--font-jakarta);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--cream-50);
+  color: var(--forest-950);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--cream-50);
+  color: var(--forest-950);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: #25563e;
+  color: #faf7f2;
+}
+
+.glass-cream {
+  background: rgba(250, 247, 242, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(19, 46, 33, 0.1);
+}
+
+.glass-forest {
+  background: rgba(19, 46, 33, 0.62);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(199, 242, 159, 0.16);
+}
+
+.botanical-mesh {
+  background-image:
+    radial-gradient(at 15% 15%, rgba(155, 224, 102, 0.13) 0px, transparent 52%),
+    radial-gradient(at 85% 25%, rgba(79, 148, 101, 0.14) 0px, transparent 50%),
+    radial-gradient(at 50% 90%, rgba(231, 223, 209, 0.6) 0px, transparent 60%);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  outline-offset: 2px;
+}
