@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 import { z } from "zod";
 import { ORDER_STATUSES, sanitizePostgrestSearch } from "@/lib/business-rules";
 
@@ -75,7 +76,11 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch orders", details: error.message },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to fetch orders"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
@@ -136,7 +141,11 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       console.error("Order status update error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to update order status" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to update order status"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }

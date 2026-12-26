@@ -9,6 +9,7 @@ import {
   normalizePhone,
 } from "@/lib/business-rules";
 import { getCachedSubmission, setCachedSubmission } from "@/lib/idempotency";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 
 const WholesaleEnquirySchema = z.object({
   businessName: z.string().trim().min(2, "Business name is required.").max(200),
@@ -136,7 +137,14 @@ export async function POST(request: NextRequest) {
     if (error || !enquiry) {
       console.error("Wholesale enquiry creation error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to submit wholesale enquiry." },
+        {
+          success: false,
+          error: formatSupabaseError(
+            error,
+            "Failed to submit wholesale enquiry."
+          ),
+          details: error?.message,
+        },
         { status: 500 }
       );
     }

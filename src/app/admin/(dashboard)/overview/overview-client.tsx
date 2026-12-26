@@ -15,6 +15,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/business-rules";
+import { readApiJson } from "@/lib/api-client";
 
 interface StatsData {
   orders: {
@@ -66,8 +67,10 @@ export function DashboardOverview() {
   const loadStats = useCallback(async () => {
     try {
       const response = await fetch("/api/admin/stats");
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to fetch stats");
+      const data = await readApiJson<{ data: StatsData; error?: string; details?: string }>(
+        response,
+        "Failed to fetch stats"
+      );
       setStats(data.data);
       setError("");
     } catch (err) {
@@ -82,9 +85,13 @@ export function DashboardOverview() {
   useEffect(() => {
     let active = true;
     fetch("/api/admin/stats")
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Failed to fetch stats");
+      .then((response) =>
+        readApiJson<{ data: StatsData; error?: string; details?: string }>(
+          response,
+          "Failed to fetch stats"
+        )
+      )
+      .then((data) => {
         if (active) {
           setStats(data.data);
           setError("");

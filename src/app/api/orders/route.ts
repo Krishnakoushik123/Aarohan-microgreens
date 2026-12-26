@@ -3,13 +3,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/server";
 import { z } from "zod";
 import {
-  CUSTOMER_PACK_PRICES,
   ORDER_SUCCESS_MESSAGE,
   PACK_TYPES,
   PhoneSchema,
   normalizePhone,
+  resolvePackPricing,
 } from "@/lib/business-rules";
+import { fetchVarietiesCatalog, type VarietyCatalogRow } from "@/lib/supabase/varieties";
 import { getCachedSubmission, setCachedSubmission } from "@/lib/idempotency";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 
 const OrderItemSchema = z.object({
   varietyName: z.string().trim().min(1).max(100),
@@ -80,15 +82,27 @@ export async function POST(request: NextRequest) {
 
     const supabase = await createAdminClient();
 
-    // Server-side authoritative pricing
+    // Lookup live variety records for database-driven pricing & variety IDs
+    const { data: dbVarieties } = await fetchVarietiesCatalog(supabase, {
+      onlyAvailable: false,
+    });
+
+    const varietyMap = new Map<string, VarietyCatalogRow>();
+    dbVarieties.forEach((v) => {
+      varietyMap.set(v.name.trim().toLowerCase(), v);
+    });
+
+    // Server-side authoritative database-driven pricing (with default fallbacks)
     const orderItems = items.map((item) => {
-      const unitPrice = CUSTOMER_PACK_PRICES[item.packType];
+      const matched = varietyMap.get(item.varietyName.trim().toLowerCase());
+      const resolved = resolvePackPricing(matched, "customer", item.packType);
       return {
-        productName: item.varietyName,
-        packType: item.packType === "normal" ? "Normal Pack" : "Mixed Pack",
-        unitPrice,
+        varietyId: matched?.id ?? null,
+        productName: matched?.name || item.varietyName,
+        packType: resolved.packLabel,
+        unitPrice: resolved.price,
         quantity: item.quantity,
-        subtotal: unitPrice * item.quantity,
+        subtotal: resolved.price * item.quantity,
       };
     });
 
@@ -116,16 +130,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Lookup variety IDs cleanly when present in DB
-    const { data: dbVarieties } = await supabase
-      .from("varieties")
-      .select("id, name");
-
-    const varietyMap = new Map<string, string>();
-    (dbVarieties || []).forEach((v) => {
-      varietyMap.set(v.name.trim().toLowerCase(), v.id);
-    });
-
     const orderReference = generateOrderReference();
     const formattedNotes = notes?.trim()
       ? `Locality: ${locality} | Notes: ${notes.trim()}`
@@ -148,14 +152,18 @@ export async function POST(request: NextRequest) {
     if (orderError || !order) {
       console.error("Order creation error:", orderError);
       return NextResponse.json(
-        { success: false, error: "Failed to submit order request." },
+        {
+          success: false,
+          error: formatSupabaseError(orderError, "Failed to submit order request."),
+          details: orderError?.message,
+        },
         { status: 500 }
       );
     }
 
     const itemsToInsert = orderItems.map((item) => ({
       order_id: order.id,
-      variety_id: varietyMap.get(item.productName.trim().toLowerCase()) ?? null,
+      variety_id: item.varietyId,
       product_name: item.productName,
       pack_type: item.packType,
       unit_price: item.unitPrice,

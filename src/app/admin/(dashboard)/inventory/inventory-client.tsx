@@ -13,6 +13,7 @@ import {
   Edit3,
   Check,
 } from "lucide-react";
+import { readApiJson } from "@/lib/api-client";
 
 interface InventoryItem {
   id: string;
@@ -66,9 +67,10 @@ export function InventoryPage() {
     setError("");
     try {
       const response = await fetch("/api/admin/inventory");
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to fetch inventory");
+      const data = await readApiJson<{ data: InventoryItem[]; error?: string; details?: string }>(
+        response,
+        "Failed to fetch inventory"
+      );
       setInventory(data.data || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load inventory");
@@ -80,10 +82,13 @@ export function InventoryPage() {
   useEffect(() => {
     let active = true;
     fetch("/api/admin/inventory")
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok)
-          throw new Error(data.error || "Failed to fetch inventory");
+      .then((response) =>
+        readApiJson<{ data: InventoryItem[]; error?: string; details?: string }>(
+          response,
+          "Failed to fetch inventory"
+        )
+      )
+      .then((data) => {
         if (active) {
           setInventory(data.data || []);
           setError("");
@@ -117,9 +122,10 @@ export function InventoryPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, quantity, operation }),
       });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to update inventory");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to update inventory"
+      );
       await fetchInventory();
     } catch (err) {
       setError(

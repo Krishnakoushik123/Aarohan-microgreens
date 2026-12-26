@@ -13,6 +13,7 @@ import {
 import { MICROGREENS } from "@/data/microgreens";
 import {
   B2B_PACK_PRICES,
+  B2B_PACK_WEIGHTS_G,
   BUSINESS_TYPE_LABELS,
   WHOLESALE_BUSINESS_TYPES,
   WHOLESALE_SUCCESS_MESSAGE,
@@ -165,8 +166,8 @@ export function WholesaleEnquirySection({
                       Transparent B2B Pack Rates
                     </p>
                     <p className="text-xs text-cream-200/80">
-                      Normal Pack ₹{B2B_PACK_PRICES.normal} (50g) · Mixed Pack ₹
-                      {B2B_PACK_PRICES.mixed} (75g)
+                      Normal Pack ₹{B2B_PACK_PRICES.normal} ({B2B_PACK_WEIGHTS_G.normal}g) · Mixed Pack ₹
+                      {B2B_PACK_PRICES.mixed} ({B2B_PACK_WEIGHTS_G.mixed}g)
                     </p>
                   </div>
                 </div>

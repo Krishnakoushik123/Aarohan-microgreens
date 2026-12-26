@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Sprout,
 } from "lucide-react";
+import { readApiJson } from "@/lib/api-client";
 
 export function LoginPage() {
   const router = useRouter();
@@ -47,10 +48,10 @@ export function LoginPage() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Invalid credentials");
-      }
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Invalid credentials"
+      );
 
       router.push(redirect);
       router.refresh();

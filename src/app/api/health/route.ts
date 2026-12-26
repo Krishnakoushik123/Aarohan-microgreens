@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 
 function isAiConfigured(): boolean {
   return Boolean(
@@ -33,7 +34,8 @@ export async function GET() {
           status: "unhealthy",
           database: "disconnected",
           aiConfigured: isAiConfigured(),
-          error: error.message,
+          error: formatSupabaseError(error, "Database check failed"),
+          details: error.message,
         },
         { status: 503 }
       );

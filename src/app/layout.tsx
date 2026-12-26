@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { FloatingAiAssistant } from "@/components/FloatingAiAssistant";
 import "./globals.css";
 
 const cormorant = localFont({
@@ -43,6 +44,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-cream-50 text-forest-950 selection:bg-forest-700 selection:text-cream-50">
         {children}
+        <FloatingAiAssistant />
       </body>
     </html>
   );

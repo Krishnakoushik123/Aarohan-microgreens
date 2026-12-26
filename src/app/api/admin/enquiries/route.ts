@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 import { z } from "zod";
 import {
   ORDER_STATUSES,
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Failed to fetch wholesale enquiries",
+          error: formatSupabaseError(error, "Failed to fetch wholesale enquiries"),
           details: error.message,
         },
         { status: 500 }
@@ -123,7 +124,11 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       console.error("Wholesale enquiry status update error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to update enquiry status" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to update enquiry status"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }

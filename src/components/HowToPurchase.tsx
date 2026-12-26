@@ -12,7 +12,9 @@ import {
 import { PURCHASE_STEPS } from "@/data/microgreens";
 import {
   B2B_PACK_PRICES,
+  B2B_PACK_WEIGHTS_G,
   CUSTOMER_PACK_PRICES,
+  CUSTOMER_PACK_WEIGHTS_G,
 } from "@/lib/business-rules";
 import { Reveal } from "@/components/Reveal";
 
@@ -90,7 +92,7 @@ export function HowToPurchase({
                       ₹{CUSTOMER_PACK_PRICES.normal}
                     </p>
                     <p className="mt-1 text-xs text-cream-200/80">
-                      50g single variety of your choice
+                      {CUSTOMER_PACK_WEIGHTS_G.normal}g single variety of your choice
                     </p>
                   </div>
                   <div className="rounded-2xl border border-cream-50/15 bg-forest-950/60 p-4">
@@ -101,7 +103,7 @@ export function HowToPurchase({
                       ₹{CUSTOMER_PACK_PRICES.mixed}
                     </p>
                     <p className="mt-1 text-xs text-cream-200/80">
-                      75g assorted fresh varieties
+                      {CUSTOMER_PACK_WEIGHTS_G.mixed}g assorted fresh varieties
                     </p>
                   </div>
                 </div>
@@ -159,7 +161,9 @@ export function HowToPurchase({
                       <p className="text-sm font-semibold text-forest-950">
                         B2B Normal Pack
                       </p>
-                      <p className="text-xs text-stone-500">50g single variety</p>
+                      <p className="text-xs text-stone-500">
+                        {B2B_PACK_WEIGHTS_G.normal}g single variety
+                      </p>
                     </div>
                     <span className="font-serif text-2xl font-semibold text-forest-950">
                       ₹{B2B_PACK_PRICES.normal}
@@ -170,7 +174,9 @@ export function HowToPurchase({
                       <p className="text-sm font-semibold text-forest-950">
                         B2B Mixed Pack
                       </p>
-                      <p className="text-xs text-stone-500">75g assorted varieties</p>
+                      <p className="text-xs text-stone-500">
+                        {B2B_PACK_WEIGHTS_G.mixed}g assorted varieties
+                      </p>
                     </div>
                     <span className="font-serif text-2xl font-semibold text-forest-950">
                       ₹{B2B_PACK_PRICES.mixed}

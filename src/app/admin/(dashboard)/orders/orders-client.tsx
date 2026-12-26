@@ -17,6 +17,7 @@ import {
   ORDER_STATUS_META,
   type OrderStatus,
 } from "@/lib/business-rules";
+import { readApiJson } from "@/lib/api-client";
 
 interface OrderItem {
   id: string;
@@ -69,8 +70,12 @@ export function OrdersPage() {
     setError("");
     try {
       const response = await fetch(`/api/admin/orders?${buildQueryString()}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to fetch orders");
+      const data = await readApiJson<{
+        data: Order[];
+        pagination?: { total?: number; totalPages?: number };
+        error?: string;
+        details?: string;
+      }>(response, "Failed to fetch orders");
       setOrders(data.data || []);
       setTotal(data.pagination?.total || 0);
       setTotalPages(data.pagination?.totalPages || 1);
@@ -84,9 +89,15 @@ export function OrdersPage() {
   useEffect(() => {
     let active = true;
     fetch(`/api/admin/orders?${buildQueryString()}`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Failed to fetch orders");
+      .then((response) =>
+        readApiJson<{
+          data: Order[];
+          pagination?: { total?: number; totalPages?: number };
+          error?: string;
+          details?: string;
+        }>(response, "Failed to fetch orders")
+      )
+      .then((data) => {
         if (active) {
           setOrders(data.data || []);
           setTotal(data.pagination?.total || 0);
@@ -116,8 +127,10 @@ export function OrdersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, status: newStatus }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to update status");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to update status"
+      );
 
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))

@@ -22,6 +22,7 @@ import {
   type OrderStatus,
   type WholesaleBusinessType,
 } from "@/lib/business-rules";
+import { readApiJson } from "@/lib/api-client";
 
 interface WholesaleEnquiry {
   id: string;
@@ -65,10 +66,12 @@ export function EnquiriesClient() {
     setError("");
     try {
       const response = await fetch(`/api/admin/enquiries?${buildQueryString()}`);
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to fetch wholesale enquiries");
-      }
+      const data = await readApiJson<{
+        data: WholesaleEnquiry[];
+        pagination?: { total?: number; totalPages?: number };
+        error?: string;
+        details?: string;
+      }>(response, "Failed to fetch wholesale enquiries");
       setEnquiries(data.data || []);
       setTotal(data.pagination?.total || 0);
       setTotalPages(data.pagination?.totalPages || 1);
@@ -86,11 +89,15 @@ export function EnquiriesClient() {
   useEffect(() => {
     let active = true;
     fetch(`/api/admin/enquiries?${buildQueryString()}`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error || "Failed to fetch wholesale enquiries");
-        }
+      .then((response) =>
+        readApiJson<{
+          data: WholesaleEnquiry[];
+          pagination?: { total?: number; totalPages?: number };
+          error?: string;
+          details?: string;
+        }>(response, "Failed to fetch wholesale enquiries")
+      )
+      .then((data) => {
         if (active) {
           setEnquiries(data.data || []);
           setTotal(data.pagination?.total || 0);
@@ -127,8 +134,10 @@ export function EnquiriesClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enquiryId, status: newStatus }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to update status");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to update status"
+      );
 
       setEnquiries((prev) =>
         prev.map((e) =>

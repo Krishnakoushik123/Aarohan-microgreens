@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { ScrollProgress } from "@/components/ScrollProgress";
 import { Navbar } from "@/components/Navbar";
@@ -34,6 +34,34 @@ export default function Home() {
     setPreselectedVariety(variety);
     setB2BOrderModalOpen(true);
   };
+
+  useEffect(() => {
+    const onSelectFromFloatingAi = (event: Event) => {
+      const variety = (event as CustomEvent<string>).detail;
+      if (variety) {
+        setPreselectedVariety(variety);
+        setOrderModalOpen(true);
+      }
+    };
+    window.addEventListener("aarohan:select-variety", onSelectFromFloatingAi);
+
+    const params = new URLSearchParams(window.location.search);
+    const paramVariety = params.get("variety");
+    let frameId: number | null = null;
+    if (paramVariety) {
+      frameId = window.requestAnimationFrame(() => {
+        setPreselectedVariety(paramVariety);
+        setOrderModalOpen(true);
+      });
+    }
+
+    return () => {
+      window.removeEventListener("aarohan:select-variety", onSelectFromFloatingAi);
+      if (frameId !== null) {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">

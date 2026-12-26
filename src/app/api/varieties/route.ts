@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { formatSupabaseError } from "@/lib/supabase/errors";
+import { fetchVarietiesCatalog } from "@/lib/supabase/varieties";
 
 export async function GET() {
   if (!isSupabaseConfigured()) {
@@ -16,21 +18,16 @@ export async function GET() {
 
   try {
     const supabase = await createClient();
-
-    const { data, error } = await supabase
-      .from("varieties")
-      .select(
-        "id, name, description, price, image_url, health_benefits, is_available, stock_quantity, created_at, updated_at"
-      )
-      .eq("is_available", true)
-      .order("name", { ascending: true });
+    const { data, error } = await fetchVarietiesCatalog(supabase, {
+      onlyAvailable: true,
+    });
 
     if (error) {
       return NextResponse.json(
         {
           success: false,
           configured: true,
-          error: "Failed to fetch varieties",
+          error: formatSupabaseError(error, "Failed to fetch varieties"),
           details: error.message,
         },
         { status: 500 }
@@ -40,8 +37,8 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       configured: true,
-      data: data || [],
-      count: data?.length || 0,
+      data,
+      count: data.length,
     });
   } catch (error) {
     return NextResponse.json(

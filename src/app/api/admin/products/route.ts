@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
+import {
+  fetchVarietiesCatalog,
+  isMissingColumnError,
+  normalizeVarietyRow,
+} from "@/lib/supabase/varieties";
+import {
+  B2B_PACK_PRICES,
+  B2B_PACK_WEIGHTS_G,
+  CUSTOMER_PACK_PRICES,
+  CUSTOMER_PACK_WEIGHTS_G,
+} from "@/lib/business-rules";
 import { z } from "zod";
 
 const ImageUrlSchema = z
@@ -20,11 +32,20 @@ const ImageUrlSchema = z
 const ProductSchema = z.object({
   name: z.string().trim().min(1, "Product name is required").max(100),
   description: z.string().trim().max(1000).nullable().optional(),
-  price: z.number().min(0).max(10000),
+  price: z.number().min(0).max(10000).optional(),
   image_url: ImageUrlSchema,
   health_benefits: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
   is_available: z.boolean().default(true),
   stock_quantity: z.number().int().min(0).max(100000).default(0),
+  is_premium: z.boolean().optional(),
+  individual_normal_price: z.number().min(0).max(10000).optional(),
+  individual_mixed_price: z.number().min(0).max(10000).optional(),
+  b2b_normal_price: z.number().min(0).max(10000).optional(),
+  b2b_mixed_price: z.number().min(0).max(10000).optional(),
+  individual_normal_weight_g: z.number().int().min(1).max(5000).optional(),
+  individual_mixed_weight_g: z.number().int().min(1).max(5000).optional(),
+  b2b_normal_weight_g: z.number().int().min(1).max(5000).optional(),
+  b2b_mixed_weight_g: z.number().int().min(1).max(5000).optional(),
 });
 
 export async function GET() {
@@ -33,20 +54,22 @@ export async function GET() {
 
   try {
     const supabase = await createAdminClient();
-
-    const { data, error } = await supabase
-      .from("varieties")
-      .select("*")
-      .order("name", { ascending: true });
+    const { data, error } = await fetchVarietiesCatalog(supabase, {
+      onlyAvailable: false,
+    });
 
     if (error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch products", details: error.message },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to fetch products"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ success: true, data: data || [] });
+    return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error("Products fetch error:", error);
     return NextResponse.json(
@@ -80,28 +103,70 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const payload = {
-      ...validationResult.data,
-      description: validationResult.data.description?.trim() || null,
-      image_url: validationResult.data.image_url?.trim() || null,
-      health_benefits: validationResult.data.health_benefits ?? [],
+    const v = validationResult.data;
+    const individualNormal =
+      v.individual_normal_price ?? v.price ?? CUSTOMER_PACK_PRICES.normal;
+
+    const legacyPayload = {
+      name: v.name,
+      description: v.description?.trim() || null,
+      price: individualNormal,
+      image_url: v.image_url?.trim() || null,
+      health_benefits: v.health_benefits ?? [],
+      is_available: v.is_available,
+      stock_quantity: v.stock_quantity,
     };
 
-    const { data, error } = await supabase
+    const extendedPayload = {
+      ...legacyPayload,
+      is_premium: v.is_premium ?? false,
+      individual_normal_price: individualNormal,
+      individual_mixed_price: v.individual_mixed_price ?? CUSTOMER_PACK_PRICES.mixed,
+      b2b_normal_price: v.b2b_normal_price ?? B2B_PACK_PRICES.normal,
+      b2b_mixed_price: v.b2b_mixed_price ?? B2B_PACK_PRICES.mixed,
+      individual_normal_weight_g:
+        v.individual_normal_weight_g ?? CUSTOMER_PACK_WEIGHTS_G.normal,
+      individual_mixed_weight_g:
+        v.individual_mixed_weight_g ?? CUSTOMER_PACK_WEIGHTS_G.mixed,
+      b2b_normal_weight_g: v.b2b_normal_weight_g ?? B2B_PACK_WEIGHTS_G.normal,
+      b2b_mixed_weight_g: v.b2b_mixed_weight_g ?? B2B_PACK_WEIGHTS_G.mixed,
+    };
+
+    let { data, error } = await supabase
       .from("varieties")
-      .insert(payload)
+      .insert(extendedPayload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from("varieties")
+        .insert(legacyPayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error("Product creation error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to create product" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to create product"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ success: true, data }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: data ? normalizeVarietyRow(data as Record<string, unknown>) : data,
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Product creation error:", error);
     return NextResponse.json(
@@ -156,6 +221,17 @@ export async function PUT(request: NextRequest) {
       ...validationResult.data,
       updated_at: new Date().toISOString(),
     };
+    if (
+      typeof validationResult.data.individual_normal_price === "number" &&
+      !("price" in validationResult.data)
+    ) {
+      sanitized.price = validationResult.data.individual_normal_price;
+    } else if (
+      typeof validationResult.data.price === "number" &&
+      !("individual_normal_price" in validationResult.data)
+    ) {
+      sanitized.individual_normal_price = validationResult.data.price;
+    }
     if ("description" in validationResult.data) {
       sanitized.description = validationResult.data.description?.trim() || null;
     }
@@ -163,22 +239,54 @@ export async function PUT(request: NextRequest) {
       sanitized.image_url = validationResult.data.image_url?.trim() || null;
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("varieties")
       .update(sanitized)
       .eq("id", idCheck.data)
       .select()
       .single();
 
+    if (error && isMissingColumnError(error)) {
+      const legacySanitized: Record<string, unknown> = {
+        updated_at: sanitized.updated_at,
+      };
+      for (const key of [
+        "name",
+        "description",
+        "price",
+        "image_url",
+        "health_benefits",
+        "is_available",
+        "stock_quantity",
+      ]) {
+        if (key in sanitized) legacySanitized[key] = sanitized[key];
+      }
+      const retry = await supabase
+        .from("varieties")
+        .update(legacySanitized)
+        .eq("id", idCheck.data)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
       console.error("Product update error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to update product" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to update product"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({
+      success: true,
+      data: data ? normalizeVarietyRow(data as Record<string, unknown>) : data,
+    });
   } catch (error) {
     console.error("Product update error:", error);
     return NextResponse.json(
@@ -217,7 +325,11 @@ export async function DELETE(request: NextRequest) {
     if (error) {
       console.error("Product deletion error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to delete product" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to delete product"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }

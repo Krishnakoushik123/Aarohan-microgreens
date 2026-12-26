@@ -15,6 +15,7 @@ import {
   Package,
   Sprout,
 } from "lucide-react";
+import { readApiJson } from "@/lib/api-client";
 
 interface Product {
   id: string;
@@ -25,6 +26,15 @@ interface Product {
   health_benefits: string[];
   is_available: boolean;
   stock_quantity: number;
+  is_premium?: boolean;
+  individual_normal_price?: number;
+  individual_mixed_price?: number;
+  b2b_normal_price?: number;
+  b2b_mixed_price?: number;
+  individual_normal_weight_g?: number;
+  individual_mixed_weight_g?: number;
+  b2b_normal_weight_g?: number;
+  b2b_mixed_weight_g?: number;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +57,15 @@ export function ProductsPage() {
     health_benefits: "",
     is_available: true,
     stock_quantity: 0,
+    is_premium: false,
+    individual_normal_price: 30,
+    individual_mixed_price: 50,
+    b2b_normal_price: 50,
+    b2b_mixed_price: 70,
+    individual_normal_weight_g: 20,
+    individual_mixed_weight_g: 45,
+    b2b_normal_weight_g: 45,
+    b2b_mixed_weight_g: 70,
   });
 
   const fetchProducts = useCallback(async () => {
@@ -54,9 +73,10 @@ export function ProductsPage() {
     setError("");
     try {
       const response = await fetch("/api/admin/products");
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to fetch products");
+      const data = await readApiJson<{ data: Product[]; error?: string; details?: string }>(
+        response,
+        "Failed to fetch products"
+      );
       setProducts(data.data || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load products");
@@ -68,10 +88,13 @@ export function ProductsPage() {
   useEffect(() => {
     let active = true;
     fetch("/api/admin/products")
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok)
-          throw new Error(data.error || "Failed to fetch products");
+      .then((response) =>
+        readApiJson<{ data: Product[]; error?: string; details?: string }>(
+          response,
+          "Failed to fetch products"
+        )
+      )
+      .then((data) => {
         if (active) {
           setProducts(data.data || []);
           setError("");
@@ -103,6 +126,15 @@ export function ProductsPage() {
         health_benefits: (product.health_benefits || []).join(", "),
         is_available: product.is_available,
         stock_quantity: product.stock_quantity,
+        is_premium: Boolean(product.is_premium),
+        individual_normal_price: product.individual_normal_price ?? product.price ?? 30,
+        individual_mixed_price: product.individual_mixed_price ?? 50,
+        b2b_normal_price: product.b2b_normal_price ?? 50,
+        b2b_mixed_price: product.b2b_mixed_price ?? 70,
+        individual_normal_weight_g: product.individual_normal_weight_g ?? 20,
+        individual_mixed_weight_g: product.individual_mixed_weight_g ?? 45,
+        b2b_normal_weight_g: product.b2b_normal_weight_g ?? 45,
+        b2b_mixed_weight_g: product.b2b_mixed_weight_g ?? 70,
       });
     } else {
       setEditingProduct(null);
@@ -114,6 +146,15 @@ export function ProductsPage() {
         health_benefits: "",
         is_available: true,
         stock_quantity: 20,
+        is_premium: false,
+        individual_normal_price: 30,
+        individual_mixed_price: 50,
+        b2b_normal_price: 50,
+        b2b_mixed_price: 70,
+        individual_normal_weight_g: 20,
+        individual_mixed_weight_g: 45,
+        b2b_normal_weight_g: 45,
+        b2b_mixed_weight_g: 70,
       });
     }
     setShowModal(true);
@@ -133,7 +174,7 @@ export function ProductsPage() {
       const payload = {
         name: formData.name.trim(),
         description: formData.description.trim() || null,
-        price: formData.price,
+        price: formData.individual_normal_price,
         image_url: formData.image_url.trim() || null,
         health_benefits: formData.health_benefits
           .split(",")
@@ -141,6 +182,15 @@ export function ProductsPage() {
           .filter(Boolean),
         is_available: formData.is_available,
         stock_quantity: formData.stock_quantity,
+        is_premium: formData.is_premium,
+        individual_normal_price: formData.individual_normal_price,
+        individual_mixed_price: formData.individual_mixed_price,
+        b2b_normal_price: formData.b2b_normal_price,
+        b2b_mixed_price: formData.b2b_mixed_price,
+        individual_normal_weight_g: formData.individual_normal_weight_g,
+        individual_mixed_weight_g: formData.individual_mixed_weight_g,
+        b2b_normal_weight_g: formData.b2b_normal_weight_g,
+        b2b_mixed_weight_g: formData.b2b_mixed_weight_g,
       };
 
       const method = editingProduct ? "PUT" : "POST";
@@ -152,8 +202,10 @@ export function ProductsPage() {
         ),
       });
 
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to save product");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to save product"
+      );
 
       await fetchProducts();
       handleCloseModal();
@@ -172,9 +224,10 @@ export function ProductsPage() {
       const response = await fetch(`/api/admin/products?id=${confirmDelete.id}`, {
         method: "DELETE",
       });
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to delete product");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to delete product"
+      );
       setConfirmDelete(null);
       await fetchProducts();
     } catch (err) {
@@ -294,7 +347,12 @@ export function ProductsPage() {
                       </div>
                     )}
 
-                    <div className="absolute right-3 top-3">
+                    <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                      {product.is_premium && (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                          Premium
+                        </span>
+                      )}
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                           product.is_available
@@ -442,22 +500,183 @@ export function ProductsPage() {
                       htmlFor="prod-price"
                       className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-forest-900"
                     >
-                      Base Display Price (₹) *
+                      Individual Single Pack Price (₹) *
                     </label>
                     <input
                       id="prod-price"
                       type="number"
-                      value={formData.price}
-                      onChange={(e) =>
+                      value={formData.individual_normal_price}
+                      onChange={(e) => {
+                        const nextVal = parseFloat(e.target.value) || 0;
                         setFormData({
                           ...formData,
-                          price: parseFloat(e.target.value) || 0,
-                        })
-                      }
+                          price: nextVal,
+                          individual_normal_price: nextVal,
+                        });
+                      }}
                       min="0"
                       step="1"
                       required
                       className="w-full rounded-xl border border-forest-900/15 bg-white px-4 py-2.5 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 rounded-2xl border border-forest-900/10 bg-white p-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="prod-ind-mixed-price"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-forest-900"
+                    >
+                      Individual Mixed Price (₹)
+                    </label>
+                    <input
+                      id="prod-ind-mixed-price"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={formData.individual_mixed_price}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          individual_mixed_price: parseFloat(e.target.value) || 0,
+                        })
+                      }
+                      className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor="prod-ind-norm-g"
+                        className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                      >
+                        Ind. Single (g)
+                      </label>
+                      <input
+                        id="prod-ind-norm-g"
+                        type="number"
+                        min="1"
+                        value={formData.individual_normal_weight_g}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            individual_normal_weight_g:
+                              parseInt(e.target.value, 10) || 20,
+                          })
+                        }
+                        className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="prod-ind-mix-g"
+                        className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                      >
+                        Ind. Mixed (g)
+                      </label>
+                      <input
+                        id="prod-ind-mix-g"
+                        type="number"
+                        min="1"
+                        value={formData.individual_mixed_weight_g}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            individual_mixed_weight_g:
+                              parseInt(e.target.value, 10) || 45,
+                          })
+                        }
+                        className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="prod-b2b-norm-price"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-forest-900"
+                    >
+                      B2B Single Price (₹)
+                    </label>
+                    <input
+                      id="prod-b2b-norm-price"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={formData.b2b_normal_price}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          b2b_normal_price: parseFloat(e.target.value) || 0,
+                        })
+                      }
+                      className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="prod-b2b-mixed-price"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-forest-900"
+                    >
+                      B2B Mixed Price (₹)
+                    </label>
+                    <input
+                      id="prod-b2b-mixed-price"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={formData.b2b_mixed_price}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          b2b_mixed_price: parseFloat(e.target.value) || 0,
+                        })
+                      }
+                      className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="prod-b2b-norm-g"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                    >
+                      B2B Single (g)
+                    </label>
+                    <input
+                      id="prod-b2b-norm-g"
+                      type="number"
+                      min="1"
+                      value={formData.b2b_normal_weight_g}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          b2b_normal_weight_g:
+                            parseInt(e.target.value, 10) || 45,
+                        })
+                      }
+                      className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="prod-b2b-mix-g"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-stone-600"
+                    >
+                      B2B Mixed (g)
+                    </label>
+                    <input
+                      id="prod-b2b-mix-g"
+                      type="number"
+                      min="1"
+                      value={formData.b2b_mixed_weight_g}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          b2b_mixed_weight_g:
+                            parseInt(e.target.value, 10) || 70,
+                        })
+                      }
+                      className="w-full rounded-xl border border-forest-900/15 bg-cream-50 px-3 py-2 text-sm text-forest-950 focus:border-forest-800 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -545,19 +764,34 @@ export function ProductsPage() {
                   />
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    checked={formData.is_available}
-                    onChange={(e) =>
-                      setFormData({ ...formData, is_available: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-forest-900/20 text-forest-900"
-                  />
-                  <span className="text-sm font-medium text-forest-950">
-                    Available for customer &amp; B2B requests
-                  </span>
-                </label>
+                <div className="flex flex-wrap gap-6 pt-1">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={formData.is_available}
+                      onChange={(e) =>
+                        setFormData({ ...formData, is_available: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded border-forest-900/20 text-forest-900"
+                    />
+                    <span className="text-sm font-medium text-forest-950">
+                      Available for customer &amp; B2B requests
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={formData.is_premium}
+                      onChange={(e) =>
+                        setFormData({ ...formData, is_premium: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded border-forest-900/20 text-forest-900"
+                    />
+                    <span className="text-sm font-medium text-forest-950">
+                      Premium variety
+                    </span>
+                  </label>
+                </div>
 
                 <div className="flex justify-end gap-3 border-t border-forest-900/10 pt-4">
                   <button

@@ -6,10 +6,11 @@ Full-stack web application for **Aarohan Microgreens**—showcasing locally cult
 
 - **Direct Local Hub Pickup (No Door Delivery):** Customers and businesses submit order requests with their phone number and neighbourhood. The Aarohan team contacts them within **24 hours** to confirm availability and share the nearest selling hub.
 - **Authoritative Server-Side Pricing:**
-  - **Individual Normal Pack (50g single variety):** ₹30
-  - **Individual Mixed Pack (75g assorted):** ₹50
-  - **B2B Normal Pack (50g single variety):** ₹50
-  - **B2B Mixed Pack (75g assorted):** ₹70
+  - **Individual Single Pack (20g single variety):** ₹30
+  - **Individual Mixed Pack (45g assorted):** ₹50
+  - **B2B Single Pack (45g single variety):** ₹50
+  - **B2B Mixed Pack (70g assorted):** ₹70
+  - Admin can also configure variety-specific pack pricing, weights, and Premium varieties in Supabase (`varieties` table); historical order items preserve their unit price and subtotal snapshots.
 - **Initial Order Status:** All customer orders, B2B orders, and wholesale enquiries start in **Pending** status and are never auto-confirmed.
 
 ## Tech Stack
@@ -31,7 +32,9 @@ Copy `.env.example` to `.env.local` and configure the variables below:
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only service role key (never exposed to client components) |
 | `ADMIN_EMAIL` | Recommended | Email allowed to sign into `/admin` (or set `user_metadata.role = "admin"` in Supabase Auth) |
 | `AI_PROVIDER` | Optional | `gemini`, `openai`, or `anthropic` |
-| `GEMINI_API_KEY` | Optional* | Google Gemini API key for live AI assistant |
+| `GEMINI_API_KEY` | Optional* | Google Gemini API key for live AI assistant & pgvector embeddings |
+| `GEMINI_MODEL` | Optional | Gemini text generation model (defaults to `gemini-3.5-flash-lite`) |
+| `GEMINI_EMBEDDING_MODEL` | Optional | Gemini embedding model (defaults to `gemini-embedding-001`, 768-dim) |
 | `OPENAI_API_KEY` | Optional* | OpenAI API key for live AI assistant |
 | `ANTHROPIC_API_KEY` | Optional* | Anthropic API key for live AI assistant |
 
@@ -39,12 +42,13 @@ Copy `.env.example` to `.env.local` and configure the variables below:
 
 ## Database Setup (Supabase)
 
-Run the SQL migrations in `supabase/migrations/` in order inside the **Supabase SQL Editor**:
+Run the combined idempotent setup script `supabase/setup_all.sql` once inside the **Supabase SQL Editor** (or run the individual migrations in `supabase/migrations/` in order):
 
 1. `supabase/migrations/001_initial_schema.sql` — `varieties`, `customer_orders`, `order_items`, triggers, and base RLS policies.
 2. `supabase/migrations/002_add_inventory.sql` — Adds `stock_quantity` inventory tracking.
 3. `supabase/migrations/003_b2b_orders.sql` — Adds `b2b_orders` and `b2b_order_items`.
 4. `supabase/migrations/004_wholesale_enquiries_and_seeds.sql` — Adds `wholesale_enquiries`, tightens admin RLS policies, and seeds the 6 signature microgreen varieties (`Radish`, `Broccoli`, `Sunflower`, `Mustard`, `Fenugreek`, `Pea Shoots`).
+5. `supabase/migrations/005_pricing_and_rag.sql` — Adds database-driven Individual & B2B pack pricing/weights, `is_premium` flag on `varieties`, `pgvector` extension, `knowledge_documents` vector table + RLS, and `match_knowledge_documents` RPC.
 
 ### Creating an Admin User
 

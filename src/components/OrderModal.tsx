@@ -14,10 +14,15 @@ import {
 import {
   CUSTOMER_PACK_OPTIONS,
   CUSTOMER_PACK_PRICES,
+  CUSTOMER_PACK_WEIGHTS_G,
   ORDER_SUCCESS_MESSAGE,
+  resolvePackPricing,
+  type PackType,
+  type VarietyPricingRecord,
 } from "@/lib/business-rules";
 import {
   OrderPackSelector,
+  type PackOption,
   type SelectedOrderItem,
 } from "@/components/OrderPackSelector";
 
@@ -54,9 +59,58 @@ function OrderModalContent({
   const [error, setError] = useState("");
   const [orderReference, setOrderReference] = useState("");
   const [idempotencyKey] = useState<string>(makeIdempotencyKey);
+  const [liveVarieties, setLiveVarieties] = useState<
+    Array<VarietyPricingRecord & { id: string; name: string; is_premium?: boolean }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/varieties")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((payload) => {
+        if (active && payload?.success && Array.isArray(payload.data)) {
+          setLiveVarieties(payload.data);
+        }
+      })
+      .catch(() => {
+        // Fallback smoothly to default static catalog & pricing
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getVarietyRecord = (varietyName: string) =>
+    liveVarieties.find(
+      (v) => v.name.trim().toLowerCase() === varietyName.trim().toLowerCase()
+    );
+
+  const getPackOptionsForVariety = (varietyName: string): PackOption[] => {
+    const record = getVarietyRecord(varietyName);
+    const normal = resolvePackPricing(record, "customer", "normal");
+    const mixed = resolvePackPricing(record, "customer", "mixed");
+    return [
+      {
+        value: "normal" as PackType,
+        label: "Normal Pack",
+        price: normal.price,
+        description: `Single variety, ${normal.weightG}g`,
+      },
+      {
+        value: "mixed" as PackType,
+        label: "Mixed Pack",
+        price: mixed.price,
+        description: `Assorted varieties, ${mixed.weightG}g`,
+      },
+    ];
+  };
 
   const totalAmount = items.reduce(
-    (sum, item) => sum + CUSTOMER_PACK_PRICES[item.packType] * item.quantity,
+    (sum, item) =>
+      sum +
+      resolvePackPricing(getVarietyRecord(item.varietyName), "customer", item.packType)
+        .price *
+        item.quantity,
     0
   );
 
@@ -252,6 +306,12 @@ function OrderModalContent({
               <OrderPackSelector
                 items={items}
                 packOptions={CUSTOMER_PACK_OPTIONS}
+                varieties={liveVarieties.map((v) => ({
+                  id: v.id,
+                  name: v.name,
+                  isPremium: Boolean(v.is_premium),
+                }))}
+                getPackOptionsForVariety={getPackOptionsForVariety}
                 totalAmount={totalAmount}
                 onAddVariety={addVariety}
                 onRemoveVariety={removeItem}
@@ -312,8 +372,8 @@ function OrderModalContent({
                   <div className="flex items-center gap-2">
                     <Info className="h-3.5 w-3.5 shrink-0 text-leaf-600" />
                     <span>
-                      Normal Pack: ₹{CUSTOMER_PACK_PRICES.normal} (50g) · Mixed
-                      Pack: ₹{CUSTOMER_PACK_PRICES.mixed} (75g)
+                      Normal Pack: ₹{CUSTOMER_PACK_PRICES.normal} ({CUSTOMER_PACK_WEIGHTS_G.normal}g) · Mixed
+                      Pack: ₹{CUSTOMER_PACK_PRICES.mixed} ({CUSTOMER_PACK_WEIGHTS_G.mixed}g)
                     </span>
                   </div>
                 </div>

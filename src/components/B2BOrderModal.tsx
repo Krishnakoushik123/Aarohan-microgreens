@@ -14,12 +14,17 @@ import {
   B2B_BUSINESS_TYPES,
   B2B_PACK_OPTIONS,
   B2B_PACK_PRICES,
+  B2B_PACK_WEIGHTS_G,
   BUSINESS_TYPE_LABELS,
   ORDER_SUCCESS_MESSAGE,
+  resolvePackPricing,
   type B2BBusinessType,
+  type PackType,
+  type VarietyPricingRecord,
 } from "@/lib/business-rules";
 import {
   OrderPackSelector,
+  type PackOption,
   type SelectedOrderItem,
 } from "@/components/OrderPackSelector";
 
@@ -56,9 +61,58 @@ function B2BOrderModalContent({
   const [error, setError] = useState("");
   const [orderReference, setOrderReference] = useState("");
   const [idempotencyKey] = useState<string>(makeIdempotencyKey);
+  const [liveVarieties, setLiveVarieties] = useState<
+    Array<VarietyPricingRecord & { id: string; name: string; is_premium?: boolean }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/varieties")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((payload) => {
+        if (active && payload?.success && Array.isArray(payload.data)) {
+          setLiveVarieties(payload.data);
+        }
+      })
+      .catch(() => {
+        // Fallback smoothly to default static catalog & pricing
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getVarietyRecord = (varietyName: string) =>
+    liveVarieties.find(
+      (v) => v.name.trim().toLowerCase() === varietyName.trim().toLowerCase()
+    );
+
+  const getPackOptionsForVariety = (varietyName: string): PackOption[] => {
+    const record = getVarietyRecord(varietyName);
+    const normal = resolvePackPricing(record, "b2b", "normal");
+    const mixed = resolvePackPricing(record, "b2b", "mixed");
+    return [
+      {
+        value: "normal" as PackType,
+        label: "Normal Pack",
+        price: normal.price,
+        description: `Single variety, ${normal.weightG}g`,
+      },
+      {
+        value: "mixed" as PackType,
+        label: "Mixed Pack",
+        price: mixed.price,
+        description: `Assorted varieties, ${mixed.weightG}g`,
+      },
+    ];
+  };
 
   const totalAmount = items.reduce(
-    (sum, item) => sum + B2B_PACK_PRICES[item.packType] * item.quantity,
+    (sum, item) =>
+      sum +
+      resolvePackPricing(getVarietyRecord(item.varietyName), "b2b", item.packType)
+        .price *
+        item.quantity,
     0
   );
 
@@ -279,6 +333,12 @@ function B2BOrderModalContent({
               <OrderPackSelector
                 items={items}
                 packOptions={B2B_PACK_OPTIONS}
+                varieties={liveVarieties.map((v) => ({
+                  id: v.id,
+                  name: v.name,
+                  isPremium: Boolean(v.is_premium),
+                }))}
+                getPackOptionsForVariety={getPackOptionsForVariety}
                 totalAmount={totalAmount}
                 onAddVariety={addVariety}
                 onRemoveVariety={removeItem}
@@ -324,7 +384,7 @@ function B2BOrderModalContent({
                     <Info className="h-3.5 w-3.5 shrink-0 text-leaf-600" />
                     <span>
                       B2B Pricing — Normal Pack: ₹{B2B_PACK_PRICES.normal}{" "}
-                      (50g) · Mixed Pack: ₹{B2B_PACK_PRICES.mixed} (75g)
+                      ({B2B_PACK_WEIGHTS_G.normal}g) · Mixed Pack: ₹{B2B_PACK_PRICES.mixed} ({B2B_PACK_WEIGHTS_G.mixed}g)
                     </span>
                   </div>
                 </div>

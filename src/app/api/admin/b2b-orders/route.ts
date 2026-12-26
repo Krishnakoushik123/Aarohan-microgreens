@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 import { z } from "zod";
 import {
   B2B_BUSINESS_TYPES,
@@ -88,7 +89,11 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch B2B orders", details: error.message },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to fetch B2B orders"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
@@ -149,7 +154,11 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       console.error("B2B Order status update error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to update B2B order status" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to update B2B order status"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }

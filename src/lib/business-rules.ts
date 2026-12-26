@@ -39,6 +39,120 @@ export const B2B_PACK_PRICES: Record<PackType, number> = {
   mixed: 70,
 };
 
+export const CUSTOMER_PACK_WEIGHTS_G: Record<PackType, number> = {
+  normal: 20,
+  mixed: 45,
+};
+
+export const B2B_PACK_WEIGHTS_G: Record<PackType, number> = {
+  normal: 45,
+  mixed: 70,
+};
+
+export interface VarietyPricingRecord {
+  name?: string;
+  price?: number | null;
+  is_premium?: boolean | null;
+  individual_normal_price?: number | null;
+  individual_mixed_price?: number | null;
+  b2b_normal_price?: number | null;
+  b2b_mixed_price?: number | null;
+  individual_normal_weight_g?: number | null;
+  individual_mixed_weight_g?: number | null;
+  b2b_normal_weight_g?: number | null;
+  b2b_mixed_weight_g?: number | null;
+}
+
+export type OrderChannel = "customer" | "b2b";
+
+function pickNumber(
+  candidate: number | string | null | undefined,
+  fallback: number,
+  minValue = 0
+): number {
+  const num = typeof candidate === "string" ? Number(candidate) : candidate;
+  return typeof num === "number" && Number.isFinite(num) && num >= minValue
+    ? num
+    : fallback;
+}
+
+export function resolvePackPricing(
+  variety: VarietyPricingRecord | null | undefined,
+  channel: OrderChannel,
+  packType: PackType
+): { price: number; weightG: number; packLabel: string } {
+  if (channel === "customer") {
+    if (packType === "normal") {
+      const legacyOrDefault = pickNumber(
+        variety?.price,
+        CUSTOMER_PACK_PRICES.normal,
+        0
+      );
+      const price = pickNumber(
+        variety?.individual_normal_price,
+        legacyOrDefault,
+        0
+      );
+      const weightG = Math.round(
+        pickNumber(
+          variety?.individual_normal_weight_g,
+          CUSTOMER_PACK_WEIGHTS_G.normal,
+          1
+        )
+      );
+      return {
+        price,
+        weightG,
+        packLabel: `Normal Pack (${weightG}g)`,
+      };
+    }
+
+    const price = pickNumber(
+      variety?.individual_mixed_price,
+      CUSTOMER_PACK_PRICES.mixed,
+      0
+    );
+    const weightG = Math.round(
+      pickNumber(
+        variety?.individual_mixed_weight_g,
+        CUSTOMER_PACK_WEIGHTS_G.mixed,
+        1
+      )
+    );
+    return {
+      price,
+      weightG,
+      packLabel: `Mixed Pack (${weightG}g)`,
+    };
+  }
+
+  if (packType === "normal") {
+    const price = pickNumber(
+      variety?.b2b_normal_price,
+      B2B_PACK_PRICES.normal,
+      0
+    );
+    const weightG = Math.round(
+      pickNumber(variety?.b2b_normal_weight_g, B2B_PACK_WEIGHTS_G.normal, 1)
+    );
+    return {
+      price,
+      weightG,
+      packLabel: `Normal Pack (${weightG}g)`,
+    };
+  }
+
+  const price = pickNumber(variety?.b2b_mixed_price, B2B_PACK_PRICES.mixed, 0);
+  const weightG = Math.round(
+    pickNumber(variety?.b2b_mixed_weight_g, B2B_PACK_WEIGHTS_G.mixed, 1)
+  );
+  return {
+    price,
+    weightG,
+    packLabel: `Mixed Pack (${weightG}g)`,
+  };
+}
+
 export const CUSTOMER_PACK_OPTIONS: Array<{
   value: PackType;
   label: string;
@@ -49,13 +163,13 @@ export const CUSTOMER_PACK_OPTIONS: Array<{
     value: "normal",
     label: "Normal Pack",
     price: CUSTOMER_PACK_PRICES.normal,
-    description: "Single variety, 50g",
+    description: `Single variety, ${CUSTOMER_PACK_WEIGHTS_G.normal}g`,
   },
   {
     value: "mixed",
     label: "Mixed Pack",
     price: CUSTOMER_PACK_PRICES.mixed,
-    description: "Assorted varieties, 75g",
+    description: `Assorted varieties, ${CUSTOMER_PACK_WEIGHTS_G.mixed}g`,
   },
 ];
 
@@ -69,13 +183,13 @@ export const B2B_PACK_OPTIONS: Array<{
     value: "normal",
     label: "Normal Pack",
     price: B2B_PACK_PRICES.normal,
-    description: "Single variety, 50g",
+    description: `Single variety, ${B2B_PACK_WEIGHTS_G.normal}g`,
   },
   {
     value: "mixed",
     label: "Mixed Pack",
     price: B2B_PACK_PRICES.mixed,
-    description: "Assorted varieties, 75g",
+    description: `Assorted varieties, ${B2B_PACK_WEIGHTS_G.mixed}g`,
   },
 ];
 

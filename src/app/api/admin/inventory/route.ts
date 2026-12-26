@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 import { z } from "zod";
 
 const InventoryUpdateSchema = z.object({
@@ -23,7 +24,11 @@ export async function GET() {
 
     if (error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch inventory", details: error.message },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to fetch inventory"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }
@@ -76,7 +81,21 @@ export async function PATCH(request: NextRequest) {
       .eq("id", productId)
       .single();
 
-    if (fetchError || !product) {
+    if (fetchError) {
+      const isMissing = !product && fetchError.code === "PGRST116";
+      return NextResponse.json(
+        {
+          success: false,
+          error: isMissing
+            ? "Product not found"
+            : formatSupabaseError(fetchError, "Failed to load product stock"),
+          details: fetchError.message,
+        },
+        { status: isMissing ? 404 : 500 }
+      );
+    }
+
+    if (!product) {
       return NextResponse.json(
         { success: false, error: "Product not found" },
         { status: 404 }
@@ -103,7 +122,11 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       console.error("Inventory update error:", error);
       return NextResponse.json(
-        { success: false, error: "Failed to update inventory" },
+        {
+          success: false,
+          error: formatSupabaseError(error, "Failed to update inventory"),
+          details: error.message,
+        },
         { status: 500 }
       );
     }

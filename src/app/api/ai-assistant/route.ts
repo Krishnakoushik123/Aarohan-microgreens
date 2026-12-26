@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseAdminConfigured } from "@/lib/supabase/server";
-import { MICROGREENS } from "@/data/microgreens";
 import { z } from "zod";
+import { retrieveRagContext } from "@/lib/rag/retriever";
 
 const ChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -47,113 +45,107 @@ function resolveAiProvider(): ProviderResolution | null {
   return null;
 }
 
-const SYSTEM_PROMPT = `You are the Aarohan Microgreens Botanical & Kitchen Assistant—a warm, accurate, concise guide helping customers and food businesses with:
-1. Microgreen varieties, flavours, textures, harvest windows (7-12 days), and clean small-batch growing methods.
-2. Everyday nutrition facts (Vitamins C, E, K, beta-carotene, folate, iron, zinc, plant phytonutrients)—presented responsibly as whole-food nourishment, not medical advice.
-3. Indian and modern culinary uses (dosas, parathas, smoothies, salads, sandwiches, wraps) plus washing & refrigerated storage tips.
-4. Aarohan Microgreens ordering & business rules:
-   - Individual packs: Normal Pack ₹30 (50g single variety), Mixed Pack ₹50 (75g assorted varieties).
-   - B2B / Restaurant / Cafe / Juice Shop packs: Normal Pack ₹50 (50g single variety), Mixed Pack ₹70 (75g assorted varieties).
-   - Wholesale enquiries are supported for recurring bulk supply or selling-hub partnerships.
-   - NO door delivery: customers submit an order request with their contact number, our team calls/contacts them within 24 hours to confirm stock and share the nearest authorised selling hub for direct pickup.
-   - All new order requests begin in Pending status.
-   - Never mention any specific town or village name, never invent delivery fees or delivery tracking, and keep responses crisp (typically 2-5 short sentences or clean bullets).
+function buildSystemPrompt(
+  catalogSummary: string,
+  retrievedKnowledgeText: string
+): string {
+  return `You are the Aarohan Microgreens Botanical & Kitchen Assistant—a warm, accurate, concise guide helping customers and food businesses.
 
-Current Aarohan Varieties:
-{product_data}`;
+Grounding & Accuracy Rules:
+1. Answer using the Retrieved Knowledge Base Context and Live Database Catalog below, plus the ongoing conversation context.
+2. Core Pricing & Weights (unless a variety in Live Database Catalog specifies custom/premium pricing):
+   - Individual Households: Single Variety Normal Pack (20g) ₹30, Mixed Assorted Pack (45g) ₹50.
+   - B2B (Restaurants, Cafes, Juice Shops): Single Variety Normal Pack (45g) ₹50, Mixed Assorted Pack (70g) ₹70.
+   - If a variety has custom or Premium pricing in the Live Database Catalog, always state that exact variety's pricing and weight accurately.
+3. Business Operations Rules:
+   - NO door delivery and no delivery fees: customers submit an order request with name, phone, and locality; all new orders start in Pending status; the Aarohan team calls/contacts them within 24 hours to confirm stock and share the nearest authorised local selling hub for direct pickup.
+   - Present nutrition benefits responsibly as whole-food plant nourishment, never as medical treatment or cures.
+   - Never mention any unverified town/city/hub addresses, and never fabricate products, prices, or policies.
+4. Handling Unknown or Out-of-Scope Questions:
+   - If a question asks for details not present in the Retrieved Knowledge Base Context or Live Database Catalog (for example: exact delivery dates, unverified hub street addresses, medical prescriptions, or unrelated topics), clearly and politely state what is outside Aarohan's verified records and offer how our team can help within 24 hours or suggest relevant microgreens guidance instead.
+5. Keep replies crisp, structured, and helpful (2-6 short sentences or concise bullet points).
 
-async function getProductData(): Promise<{ summary: string; varietyNames: string[] }> {
-  const fallbackNames = MICROGREENS.map((m) => m.name);
-  const fallbackSummary = MICROGREENS.map(
-    (v) =>
-      `- ${v.name} (${v.botanicalName}, ${v.flavorProfile}, ${v.harvestWindow}): ${v.shortDescription} | Nutrients: ${v.keyNutrients.join(", ")} | Best in: ${v.bestEnjoyedIn.join(", ")}`
-  ).join("\n");
+[Retrieved Knowledge Base Context]
+${retrievedKnowledgeText}
 
-  if (!isSupabaseAdminConfigured()) {
-    return { summary: fallbackSummary, varietyNames: fallbackNames };
-  }
-
-  try {
-    const supabase = await createAdminClient();
-    const { data, error } = await supabase
-      .from("varieties")
-      .select("name, description, price, health_benefits, stock_quantity")
-      .eq("is_available", true)
-      .order("name");
-
-    if (error || !data || data.length === 0) {
-      return { summary: fallbackSummary, varietyNames: fallbackNames };
-    }
-
-    const summary = data
-      .map(
-        (v) =>
-          `- ${v.name}: ${v.description || "Fresh locally grown microgreens"} | Individual Normal ₹30 / Mixed ₹50 | Benefits: ${v.health_benefits?.join(", ") || "Concentrated micronutrients"} | Stock status: ${(v.stock_quantity || 0) > 0 ? "In stock" : "Fresh batch scheduled"}`
-      )
-      .join("\n");
-
-    return {
-      summary,
-      varietyNames: data.map((v) => v.name),
-    };
-  } catch {
-    return { summary: fallbackSummary, varietyNames: fallbackNames };
-  }
+[Live Database Catalog & Pricing]
+${catalogSummary}`;
 }
 
-async function callGemini(
+async function callGeminiWithFallback(
   apiKey: string,
   systemPrompt: string,
   messages: Array<{ role: "user" | "assistant"; content: string }>
-): Promise<string> {
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+): Promise<{ text: string; model: string }> {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  const candidates = Array.from(
+    new Set(
+      [
+        configured,
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest",
+      ].filter((m): m is string => Boolean(m))
+    )
+  );
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: systemPrompt }],
-      },
-      contents: messages.map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
-      })),
-      generationConfig: {
-        temperature: 0.6,
-        maxOutputTokens: 450,
-      },
-    }),
-  });
+  let lastError = "Unable to reach Gemini API.";
 
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(
-      data?.error?.message || `Gemini API error (HTTP ${response.status})`
-    );
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemPrompt }],
+        },
+        contents: messages.map((m) => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        })),
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 550,
+        },
+      }),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      lastError =
+        data?.error?.message || `Gemini API error (HTTP ${response.status})`;
+      // Retry next model when deprecated/not-found or temporarily overloaded
+      if (response.status === 404 || response.status === 503 || response.status === 429) {
+        continue;
+      }
+      throw new Error(lastError);
+    }
+
+    const text =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p.text || "")
+        .join("")
+        .trim() || "";
+
+    if (text) {
+      return { text, model };
+    }
+    lastError = `Empty response received from ${model}.`;
   }
 
-  const text =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p: { text?: string }) => p.text || "")
-      .join("")
-      .trim() || "";
-
-  if (!text) {
-    throw new Error("Empty response received from Gemini API.");
-  }
-  return text;
+  throw new Error(lastError);
 }
 
 async function callOpenAI(
   apiKey: string,
   systemPrompt: string,
   messages: Array<{ role: "user" | "assistant"; content: string }>
-): Promise<string> {
+): Promise<{ text: string; model: string }> {
   const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -164,8 +156,8 @@ async function callOpenAI(
     signal: AbortSignal.timeout(20000),
     body: JSON.stringify({
       model,
-      temperature: 0.6,
-      max_tokens: 450,
+      temperature: 0.4,
+      max_tokens: 550,
       messages: [
         { role: "system", content: systemPrompt },
         ...messages.map((m) => ({ role: m.role, content: m.content })),
@@ -184,14 +176,14 @@ async function callOpenAI(
   if (!text) {
     throw new Error("Empty response received from OpenAI API.");
   }
-  return text;
+  return { text, model };
 }
 
 async function callAnthropic(
   apiKey: string,
   systemPrompt: string,
   messages: Array<{ role: "user" | "assistant"; content: string }>
-): Promise<string> {
+): Promise<{ text: string; model: string }> {
   const model = process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-haiku-latest";
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -203,8 +195,8 @@ async function callAnthropic(
     signal: AbortSignal.timeout(20000),
     body: JSON.stringify({
       model,
-      max_tokens: 450,
-      temperature: 0.6,
+      max_tokens: 550,
+      temperature: 0.4,
       system: systemPrompt,
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
     }),
@@ -226,7 +218,7 @@ async function callAnthropic(
   if (!text) {
     throw new Error("Empty response received from Anthropic API.");
   }
-  return text;
+  return { text, model };
 }
 
 export async function GET() {
@@ -235,6 +227,7 @@ export async function GET() {
     success: true,
     configured: Boolean(resolved),
     provider: resolved?.provider ?? null,
+    ragEnabled: true,
     requiredEnvVars: ["GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
   });
 }
@@ -270,20 +263,37 @@ export async function POST(request: NextRequest) {
     }
 
     const recentMessages = parsed.data.messages.slice(-10);
-    const { summary, varietyNames } = await getProductData();
-    const systemPrompt = SYSTEM_PROMPT.replace("{product_data}", summary);
+    const retrieval = await retrieveRagContext(recentMessages);
 
-    let reply = "";
+    const retrievedKnowledgeText = retrieval.retrievedDocs
+      .map(
+        (doc, idx) =>
+          `(${idx + 1}) [${doc.category}] ${doc.title} (relevance: ${doc.similarity.toFixed(
+            2
+          )})\n${doc.content}`
+      )
+      .join("\n\n");
+
+    const systemPrompt = buildSystemPrompt(
+      retrieval.catalogSummary,
+      retrievedKnowledgeText
+    );
+
+    let result: { text: string; model: string };
     if (resolved.provider === "gemini") {
-      reply = await callGemini(resolved.apiKey, systemPrompt, recentMessages);
+      result = await callGeminiWithFallback(
+        resolved.apiKey,
+        systemPrompt,
+        recentMessages
+      );
     } else if (resolved.provider === "openai") {
-      reply = await callOpenAI(resolved.apiKey, systemPrompt, recentMessages);
+      result = await callOpenAI(resolved.apiKey, systemPrompt, recentMessages);
     } else {
-      reply = await callAnthropic(resolved.apiKey, systemPrompt, recentMessages);
+      result = await callAnthropic(resolved.apiKey, systemPrompt, recentMessages);
     }
 
-    const lowerReply = reply.toLowerCase();
-    const recommendedVarieties = varietyNames
+    const lowerReply = result.text.toLowerCase();
+    const recommendedVarieties = retrieval.varietyNames
       .filter((name) => lowerReply.includes(name.toLowerCase()))
       .slice(0, 4);
 
@@ -291,7 +301,14 @@ export async function POST(request: NextRequest) {
       success: true,
       configured: true,
       provider: resolved.provider,
-      response: reply,
+      model: result.model,
+      ragMode: retrieval.ragMode,
+      sources: retrieval.retrievedDocs.map((d) => ({
+        slug: d.slug,
+        title: d.title,
+        category: d.category,
+      })),
+      response: result.text,
       recommendedVarieties,
     });
   } catch (error) {

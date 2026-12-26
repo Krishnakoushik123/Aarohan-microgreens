@@ -13,6 +13,11 @@ import {
   X,
 } from "lucide-react";
 import { MICROGREENS, type MicrogreenVariety } from "@/data/microgreens";
+import {
+  CUSTOMER_PACK_PRICES,
+  CUSTOMER_PACK_WEIGHTS_G,
+  resolvePackPricing,
+} from "@/lib/business-rules";
 import { Reveal } from "@/components/Reveal";
 
 interface FeaturedMicrogreensProps {
@@ -28,6 +33,15 @@ interface LiveVariety {
   health_benefits: string[] | null;
   is_available: boolean;
   stock_quantity: number;
+  is_premium?: boolean;
+  individual_normal_price?: number;
+  individual_mixed_price?: number;
+  b2b_normal_price?: number;
+  b2b_mixed_price?: number;
+  individual_normal_weight_g?: number;
+  individual_mixed_weight_g?: number;
+  b2b_normal_weight_g?: number;
+  b2b_mixed_weight_g?: number;
 }
 
 type FlavorCategory = "all" | "bold" | "mild" | "crunchy";
@@ -52,7 +66,9 @@ export function FeaturedMicrogreens({
 }: FeaturedMicrogreensProps) {
   const [filter, setFilter] = useState<FlavorCategory>("all");
   const [liveMap, setLiveMap] = useState<Record<string, LiveVariety>>({});
-  const [detailVariety, setDetailVariety] = useState<MicrogreenVariety | null>(null);
+  const [detailVariety, setDetailVariety] = useState<
+    (MicrogreenVariety & { liveRecord?: LiveVariety }) | null
+  >(null);
 
   useEffect(() => {
     let active = true;
@@ -98,6 +114,7 @@ export function FeaturedMicrogreens({
             ? live.health_benefits
             : item.keyNutrients,
         stockQuantity: live?.stock_quantity,
+        liveRecord: live,
       };
     });
   }, [liveMap]);
@@ -122,8 +139,8 @@ export function FeaturedMicrogreens({
               Six Signature Varieties, Cut Young &amp; Vibrant
             </h2>
             <p className="mt-4 text-base leading-relaxed text-stone-700 sm:text-lg">
-              Individual packs start at <strong className="text-forest-950">₹30</strong>{" "}
-              (Normal 50g) and <strong className="text-forest-950">₹50</strong> (Mixed 75g).
+              Individual packs start at <strong className="text-forest-950">₹{CUSTOMER_PACK_PRICES.normal}</strong>{" "}
+              (Single {CUSTOMER_PACK_WEIGHTS_G.normal}g) and <strong className="text-forest-950">₹{CUSTOMER_PACK_PRICES.mixed}</strong> (Mixed {CUSTOMER_PACK_WEIGHTS_G.mixed}g).
               Select any green to request fresh hub pickup.
             </p>
           </Reveal>
@@ -190,7 +207,7 @@ export function FeaturedMicrogreens({
                     <span>{item.harvestWindow}</span>
                   </div>
                   <div className="absolute right-4 top-4 rounded-full bg-forest-950/80 px-3 py-1 text-xs font-semibold text-lime-300 backdrop-blur-md">
-                    From ₹30
+                    From ₹{resolvePackPricing(item.liveRecord, "customer", "normal").price}
                   </div>
                 </div>
 
@@ -341,7 +358,7 @@ export function FeaturedMicrogreens({
                       Individual Packs
                     </p>
                     <p className="mt-1 text-sm font-semibold text-forest-950">
-                      ₹30 Normal · ₹50 Mixed
+                      ₹{resolvePackPricing(detailVariety.liveRecord, "customer", "normal").price} ({resolvePackPricing(detailVariety.liveRecord, "customer", "normal").weightG}g) · ₹{resolvePackPricing(detailVariety.liveRecord, "customer", "mixed").price} Mixed ({resolvePackPricing(detailVariety.liveRecord, "customer", "mixed").weightG}g)
                     </p>
                   </div>
                   <div>
@@ -349,7 +366,7 @@ export function FeaturedMicrogreens({
                       Restaurant / Cafe B2B
                     </p>
                     <p className="mt-1 text-sm font-semibold text-forest-950">
-                      ₹50 Normal · ₹70 Mixed
+                      ₹{resolvePackPricing(detailVariety.liveRecord, "b2b", "normal").price} ({resolvePackPricing(detailVariety.liveRecord, "b2b", "normal").weightG}g) · ₹{resolvePackPricing(detailVariety.liveRecord, "b2b", "mixed").price} Mixed ({resolvePackPricing(detailVariety.liveRecord, "b2b", "mixed").weightG}g)
                     </p>
                   </div>
                 </div>

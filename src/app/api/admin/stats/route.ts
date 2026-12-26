@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
+import { formatSupabaseError } from "@/lib/supabase/errors";
 
 export async function GET() {
   const auth = await verifyAdminApi();
@@ -30,13 +31,44 @@ export async function GET() {
 
     if (ordersRes.error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch orders", details: ordersRes.error.message },
+        {
+          success: false,
+          error: formatSupabaseError(ordersRes.error, "Failed to fetch customer orders"),
+          details: ordersRes.error.message,
+        },
+        { status: 500 }
+      );
+    }
+    if (b2bRes.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: formatSupabaseError(b2bRes.error, "Failed to fetch B2B orders"),
+          details: b2bRes.error.message,
+        },
         { status: 500 }
       );
     }
     if (productsRes.error) {
       return NextResponse.json(
-        { success: false, error: "Failed to fetch products", details: productsRes.error.message },
+        {
+          success: false,
+          error: formatSupabaseError(productsRes.error, "Failed to fetch products"),
+          details: productsRes.error.message,
+        },
+        { status: 500 }
+      );
+    }
+    if (enquiriesRes.error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: formatSupabaseError(
+            enquiriesRes.error,
+            "Failed to fetch wholesale enquiries"
+          ),
+          details: enquiriesRes.error.message,
+        },
         { status: 500 }
       );
     }
@@ -44,7 +76,7 @@ export async function GET() {
     const orders = ordersRes.data || [];
     const b2bOrders = b2bRes.data || [];
     const products = productsRes.data || [];
-    const enquiries = enquiriesRes.error ? [] : enquiriesRes.data || [];
+    const enquiries = enquiriesRes.data || [];
 
     const totalOrders = orders.length;
     const pendingOrders = orders.filter((o) => o.status === "Pending").length;

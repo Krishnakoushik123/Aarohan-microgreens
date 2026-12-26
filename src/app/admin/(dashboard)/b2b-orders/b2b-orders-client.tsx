@@ -21,6 +21,7 @@ import {
   ORDER_STATUS_META,
   type OrderStatus,
 } from "@/lib/business-rules";
+import { readApiJson } from "@/lib/api-client";
 
 interface B2BOrderItem {
   id: string;
@@ -76,9 +77,12 @@ export function B2BOrdersPage() {
     setError("");
     try {
       const response = await fetch(`/api/admin/b2b-orders?${buildQueryString()}`);
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to fetch B2B orders");
+      const data = await readApiJson<{
+        data: B2BOrder[];
+        pagination?: { total?: number; totalPages?: number };
+        error?: string;
+        details?: string;
+      }>(response, "Failed to fetch B2B orders");
       setOrders(data.data || []);
       setTotal(data.pagination?.total || 0);
       setTotalPages(data.pagination?.totalPages || 1);
@@ -94,10 +98,15 @@ export function B2BOrdersPage() {
   useEffect(() => {
     let active = true;
     fetch(`/api/admin/b2b-orders?${buildQueryString()}`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok)
-          throw new Error(data.error || "Failed to fetch B2B orders");
+      .then((response) =>
+        readApiJson<{
+          data: B2BOrder[];
+          pagination?: { total?: number; totalPages?: number };
+          error?: string;
+          details?: string;
+        }>(response, "Failed to fetch B2B orders")
+      )
+      .then((data) => {
         if (active) {
           setOrders(data.data || []);
           setTotal(data.pagination?.total || 0);
@@ -129,8 +138,10 @@ export function B2BOrdersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, status: newStatus }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to update status");
+      await readApiJson<{ success?: boolean; error?: string; details?: string }>(
+        response,
+        "Failed to update status"
+      );
 
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))

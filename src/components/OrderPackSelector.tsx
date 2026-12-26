@@ -20,6 +20,8 @@ export interface PackOption {
 interface OrderPackSelectorProps {
   items: SelectedOrderItem[];
   packOptions: PackOption[];
+  varieties?: Array<{ id: string; name: string; isPremium?: boolean }>;
+  getPackOptionsForVariety?: (varietyName: string) => PackOption[];
   totalAmount: number;
   onAddVariety: (varietyName: string) => void;
   onRemoveVariety: (varietyName: string) => void;
@@ -29,13 +31,17 @@ interface OrderPackSelectorProps {
 export function OrderPackSelector({
   items,
   packOptions,
+  varieties,
+  getPackOptionsForVariety,
   totalAmount,
   onAddVariety,
   onRemoveVariety,
   onUpdateItem,
 }: OrderPackSelectorProps) {
-  const getPackPrice = (packType: PackType) =>
-    packOptions.find((p) => p.value === packType)?.price ?? 0;
+  const varietyList =
+    varieties && varieties.length > 0
+      ? varieties
+      : MICROGREENS.map((m) => ({ id: m.id, name: m.name, isPremium: false }));
 
   return (
     <div className="space-y-4">
@@ -44,7 +50,7 @@ export function OrderPackSelector({
           Select Microgreen Varieties *
         </span>
         <div className="mt-2 flex flex-wrap gap-2">
-          {MICROGREENS.map((item) => {
+          {varietyList.map((item) => {
             const isSelected = items.some((i) => i.varietyName === item.name);
             return (
               <button
@@ -63,6 +69,11 @@ export function OrderPackSelector({
               >
                 {isSelected && <Check className="h-3.5 w-3.5" />}
                 <span>{item.name}</span>
+                {item.isPremium && (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-800">
+                    Premium
+                  </span>
+                )}
               </button>
             );
           })}
@@ -82,9 +93,13 @@ export function OrderPackSelector({
 
           <div className="space-y-3">
             {items.map((item) => {
-              const packPrice = getPackPrice(item.packType);
+              const itemOptions = getPackOptionsForVariety
+                ? getPackOptionsForVariety(item.varietyName)
+                : packOptions;
+              const packPrice =
+                itemOptions.find((p) => p.value === item.packType)?.price ?? 0;
               const itemTotal = packPrice * item.quantity;
-              const activePack = packOptions.find(
+              const activePack = itemOptions.find(
                 (p) => p.value === item.packType
               );
 
@@ -105,7 +120,7 @@ export function OrderPackSelector({
                       </div>
 
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {packOptions.map((pack) => (
+                        {itemOptions.map((pack) => (
                           <button
                             key={pack.value}
                             type="button"
