@@ -2,6 +2,9 @@
 
 Full-stack web application for **Aarohan Microgreens**—showcasing locally cultivated microgreens, nutrition and recipe guidance, customer and B2B pack ordering, wholesale partnership enquiries, a server-backed AI botanical assistant, and a protected Supabase-backed Admin Console.
 
+live server link:[https://aarohan-microgreens.vercel.app/](https://aarohan-microgreens.vercel.app/)
+
+
 ## Key Business Rules
 
 - **Direct Local Hub Pickup (No Door Delivery):** Customers and businesses submit order requests with their phone number and neighbourhood. The Aarohan team contacts them within **24 hours** to confirm availability and share the nearest selling hub.
@@ -65,7 +68,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-live server link:[https://aarohan-microgreens-myml.vercel.app/](https://aarohan-microgreens.vercel.app/)
+live server link:[https://aarohan-microgreens.vercel.app/](https://aarohan-microgreens.vercel.app/)
 
 ## Verification Commands
 
