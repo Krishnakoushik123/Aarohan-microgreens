@@ -64,7 +64,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
-live server link:https://aarohan-microgreens-myml.vercel.app/
+
+live server link:[https://aarohan-microgreens-myml.vercel.app/](https://aarohan-microgreens.vercel.app/)
 
 ## Verification Commands
 
