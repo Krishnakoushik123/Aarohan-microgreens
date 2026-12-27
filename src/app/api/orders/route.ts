@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseAdminConfigured } from "@/lib/supabase/server";
+import {
+  getSupabaseServiceRoleIssue,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/server";
 import { z } from "zod";
 import {
   ORDER_SUCCESS_MESSAGE,
@@ -41,6 +44,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error:
+            getSupabaseServiceRoleIssue() ||
             "Order database is not configured yet. Please set Supabase environment variables.",
         },
         { status: 503 }

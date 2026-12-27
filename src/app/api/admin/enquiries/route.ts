@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
 import { formatSupabaseError } from "@/lib/supabase/errors";
+import { SupabaseConfigError } from "@/lib/supabase/server";
 import { z } from "zod";
 import {
   ORDER_STATUSES,
@@ -81,13 +82,14 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Admin wholesale enquiries fetch error:", error);
+    const isConfig = error instanceof SupabaseConfigError;
     return NextResponse.json(
       {
         success: false,
-        error: "Internal server error",
+        error: isConfig ? error.message : "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: isConfig ? 503 : 500 }
     );
   }
 }
@@ -140,13 +142,14 @@ export async function PATCH(request: NextRequest) {
     });
   } catch (error) {
     console.error("Wholesale enquiry status update error:", error);
+    const isConfig = error instanceof SupabaseConfigError;
     return NextResponse.json(
       {
         success: false,
-        error: "Internal server error",
+        error: isConfig ? error.message : "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: isConfig ? 503 : 500 }
     );
   }
 }

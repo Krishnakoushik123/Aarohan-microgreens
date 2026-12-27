@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
 import { formatSupabaseError } from "@/lib/supabase/errors";
+import { SupabaseConfigError } from "@/lib/supabase/server";
 import { z } from "zod";
 import {
   B2B_BUSINESS_TYPES,
@@ -111,13 +112,14 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Admin B2B orders fetch error:", error);
+    const isConfig = error instanceof SupabaseConfigError;
     return NextResponse.json(
       {
         success: false,
-        error: "Internal server error",
+        error: isConfig ? error.message : "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: isConfig ? 503 : 500 }
     );
   }
 }
@@ -170,13 +172,14 @@ export async function PATCH(request: NextRequest) {
     });
   } catch (error) {
     console.error("B2B Order status update error:", error);
+    const isConfig = error instanceof SupabaseConfigError;
     return NextResponse.json(
       {
         success: false,
-        error: "Internal server error",
+        error: isConfig ? error.message : "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: isConfig ? 503 : 500 }
     );
   }
 }

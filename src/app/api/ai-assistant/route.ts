@@ -18,15 +18,27 @@ interface ProviderResolution {
   apiKey: string;
 }
 
-function resolveAiProvider(): ProviderResolution | null {
-  const preferred = process.env.AI_PROVIDER?.trim().toLowerCase();
-  const geminiKey =
-    process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_AI_API_KEY?.trim();
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+function cleanKey(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || null;
+}
 
-  const isPlaceholder = (k?: string) =>
-    !k || k.includes("your_") || k.includes("example");
+function resolveAiProvider(): ProviderResolution | null {
+  const preferred = cleanKey(process.env.AI_PROVIDER)?.toLowerCase();
+  const geminiKey =
+    cleanKey(process.env.GEMINI_API_KEY) || cleanKey(process.env.GOOGLE_AI_API_KEY);
+  const openaiKey = cleanKey(process.env.OPENAI_API_KEY);
+  const anthropicKey = cleanKey(process.env.ANTHROPIC_API_KEY);
+
+  const isPlaceholder = (k: string | null): k is null =>
+    !k || k.length <= 10 || k.includes("your_") || k.includes("example");
 
   if (preferred === "gemini" && !isPlaceholder(geminiKey)) {
     return { provider: "gemini", apiKey: geminiKey! };

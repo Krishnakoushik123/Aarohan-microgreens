@@ -1,21 +1,26 @@
 import { createClient } from "@supabase/supabase-js";
-import { SupabaseConfigError, isSupabaseAdminConfigured } from "./server";
+import {
+  getSupabaseServiceRoleIssue,
+  getSupabaseServiceRoleKey,
+  getSupabaseUrl,
+} from "./env";
+import { SupabaseConfigError } from "./server";
 
 export async function createAdminClient() {
-  if (!isSupabaseAdminConfigured()) {
+  const url = getSupabaseUrl();
+  const serviceRoleKey = getSupabaseServiceRoleKey();
+
+  if (!url || !serviceRoleKey) {
+    const issue = getSupabaseServiceRoleIssue();
     throw new SupabaseConfigError(
-      "Supabase service-role environment variables are not configured."
+      issue || "Supabase service-role environment variables are not configured."
     );
   }
 
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    }
-  );
+  return createClient(url, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
 }

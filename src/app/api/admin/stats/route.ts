@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminApi } from "@/lib/supabase/admin-auth";
 import { formatSupabaseError } from "@/lib/supabase/errors";
+import { SupabaseConfigError } from "@/lib/supabase/server";
 
 export async function GET() {
   const auth = await verifyAdminApi();
@@ -135,13 +136,14 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Stats error:", error);
+    const isConfig = error instanceof SupabaseConfigError;
     return NextResponse.json(
       {
         success: false,
-        error: "Internal server error",
+        error: isConfig ? error.message : "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: isConfig ? 503 : 500 }
     );
   }
 }

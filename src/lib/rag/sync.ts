@@ -1,11 +1,16 @@
 import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { KNOWLEDGE_BASE_CHUNKS } from "@/data/knowledge-base";
-import { formatVectorLiteral, generateEmbedding, getEmbeddingProvider } from "./embeddings";
+import {
+  formatVectorLiteral,
+  generateEmbedding,
+  getEmbeddingProvider,
+} from "./embeddings";
 
 let inFlightSync: Promise<SyncResult> | null = null;
 let lastSyncSuccessAt = 0;
 const SYNC_TTL_MS = 10 * 60 * 1000;
+const EMBED_BATCH_SIZE = 5;
 
 export interface SyncResult {
   synced: number;
@@ -63,34 +68,43 @@ async function runSync(
     });
   }
 
-  let synced = 0;
-  let skipped = 0;
-
-  for (const chunk of KNOWLEDGE_BASE_CHUNKS) {
-    const contentHash = hashChunk(chunk.title, chunk.category, chunk.content);
+  const pendingChunks = KNOWLEDGE_BASE_CHUNKS.map((chunk) => ({
+    chunk,
+    contentHash: hashChunk(chunk.title, chunk.category, chunk.content),
+  })).filter(({ chunk, contentHash }) => {
     const existing = existingMap.get(chunk.slug);
-
-    if (
+    return !(
       !force &&
       existing &&
       existing.hasEmbedding &&
       existing.contentHash === contentHash
-    ) {
-      skipped++;
-      continue;
-    }
+    );
+  });
 
-    const textToEmbed = `${chunk.title} (${chunk.category})\nTags: ${chunk.tags.join(", ")}\n${chunk.content}`;
-    const vector = await generateEmbedding(textToEmbed, "RETRIEVAL_DOCUMENT");
-    if (!vector) {
-      skipped++;
-      continue;
-    }
+  const skipped = KNOWLEDGE_BASE_CHUNKS.length - pendingChunks.length;
+  if (pendingChunks.length === 0) {
+    lastSyncSuccessAt = Date.now();
+    return { synced: 0, skipped, tableReady: true };
+  }
 
-    const { error: upsertErr } = await supabase
-      .from("knowledge_documents")
-      .upsert(
-        {
+  const rowsToUpsert: Array<{
+    slug: string;
+    title: string;
+    category: string;
+    content: string;
+    metadata: { tags: string[]; contentHash: string };
+    embedding: string;
+    updated_at: string;
+  }> = [];
+
+  for (let i = 0; i < pendingChunks.length; i += EMBED_BATCH_SIZE) {
+    const batch = pendingChunks.slice(i, i + EMBED_BATCH_SIZE);
+    const settled = await Promise.allSettled(
+      batch.map(async ({ chunk, contentHash }) => {
+        const textToEmbed = `${chunk.title} (${chunk.category})\nTags: ${chunk.tags.join(", ")}\n${chunk.content}`;
+        const vector = await generateEmbedding(textToEmbed, "RETRIEVAL_DOCUMENT");
+        if (!vector) return null;
+        return {
           slug: chunk.slug,
           title: chunk.title,
           category: chunk.category,
@@ -101,24 +115,34 @@ async function runSync(
           },
           embedding: formatVectorLiteral(vector),
           updated_at: new Date().toISOString(),
-        },
-        { onConflict: "slug" }
-      );
+        };
+      })
+    );
+
+    for (const outcome of settled) {
+      if (outcome.status === "fulfilled" && outcome.value) {
+        rowsToUpsert.push(outcome.value);
+      }
+    }
+  }
+
+  if (rowsToUpsert.length > 0) {
+    const { error: upsertErr } = await supabase
+      .from("knowledge_documents")
+      .upsert(rowsToUpsert, { onConflict: "slug" });
 
     if (upsertErr) {
       return {
-        synced,
+        synced: 0,
         skipped,
         tableReady: false,
         error: upsertErr.message,
       };
     }
-
-    synced++;
   }
 
   lastSyncSuccessAt = Date.now();
-  return { synced, skipped, tableReady: true };
+  return { synced: rowsToUpsert.length, skipped, tableReady: true };
 }
 
 export async function ensureKnowledgeBaseSynced(

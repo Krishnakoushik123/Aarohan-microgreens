@@ -23,7 +23,7 @@ export function formatSupabaseError(
 ): string {
   if (!error) return fallbackMessage;
   if (isMissingTableError(error)) {
-    return `Database table missing (${error.message || "schema cache miss"}). Run supabase/setup_all.sql (or migrations 001–004) in your Supabase SQL Editor.`;
+    return `Database table missing (${error.message || "schema cache miss"}). Run supabase/setup_all.sql (or migrations 001–005) in your Supabase SQL Editor.`;
   }
   return error.message ? `${fallbackMessage}: ${error.message}` : fallbackMessage;
 }

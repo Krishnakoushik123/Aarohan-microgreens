@@ -1,23 +1,49 @@
 import { NextResponse } from "next/server";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import {
+  createClient,
+  getSupabaseServiceRoleIssue,
+  isSupabaseAdminConfigured,
+  isSupabaseConfigured,
+} from "@/lib/supabase/server";
+import { getAdminEmail } from "@/lib/supabase/env";
 import { formatSupabaseError } from "@/lib/supabase/errors";
 
+function isValidAiKey(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const cleaned = raw.trim().replace(/^['"]|['"]$/g, "");
+  return (
+    cleaned.length > 10 &&
+    !cleaned.includes("your_") &&
+    !cleaned.includes("example")
+  );
+}
+
 function isAiConfigured(): boolean {
-  return Boolean(
-    process.env.GEMINI_API_KEY?.trim() ||
-      process.env.GOOGLE_AI_API_KEY?.trim() ||
-      process.env.OPENAI_API_KEY?.trim() ||
-      process.env.ANTHROPIC_API_KEY?.trim()
+  return (
+    isValidAiKey(process.env.GEMINI_API_KEY) ||
+    isValidAiKey(process.env.GOOGLE_AI_API_KEY) ||
+    isValidAiKey(process.env.OPENAI_API_KEY) ||
+    isValidAiKey(process.env.ANTHROPIC_API_KEY)
   );
 }
 
 export async function GET() {
-  if (!isSupabaseConfigured()) {
+  const publicConfigured = isSupabaseConfigured();
+  const adminConfigured = isSupabaseAdminConfigured();
+  const adminEmailConfigured = Boolean(getAdminEmail());
+  const aiConfigured = isAiConfigured();
+  const adminIssue = getSupabaseServiceRoleIssue();
+
+  if (!publicConfigured) {
     return NextResponse.json(
       {
         status: "unconfigured",
         database: "not_configured",
-        aiConfigured: isAiConfigured(),
+        supabasePublicConfigured: false,
+        supabaseAdminConfigured: adminConfigured,
+        adminEmailConfigured,
+        aiConfigured,
+        ...(adminIssue ? { adminConfigIssue: adminIssue } : {}),
         timestamp: new Date().toISOString(),
       },
       { status: 503 }
@@ -33,7 +59,11 @@ export async function GET() {
         {
           status: "unhealthy",
           database: "disconnected",
-          aiConfigured: isAiConfigured(),
+          supabasePublicConfigured: true,
+          supabaseAdminConfigured: adminConfigured,
+          adminEmailConfigured,
+          aiConfigured,
+          ...(adminIssue ? { adminConfigIssue: adminIssue } : {}),
           error: formatSupabaseError(error, "Database check failed"),
           details: error.message,
         },
@@ -41,10 +71,24 @@ export async function GET() {
       );
     }
 
+    const ragCheck = await supabase
+      .from("knowledge_documents")
+      .select("id", { count: "exact" })
+      .limit(1);
+    const ragReady = !ragCheck.error;
+
     return NextResponse.json({
-      status: "healthy",
+      status: adminConfigured ? "healthy" : "degraded",
       database: "connected",
-      aiConfigured: isAiConfigured(),
+      supabasePublicConfigured: true,
+      supabaseAdminConfigured: adminConfigured,
+      adminEmailConfigured,
+      aiConfigured,
+      ragReady,
+      ...(ragReady
+        ? { knowledgeDocumentCount: ragCheck.count ?? 0 }
+        : { ragPendingReason: "Migration 005 (knowledge_documents) not applied yet" }),
+      ...(adminIssue ? { adminConfigIssue: adminIssue } : {}),
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -52,7 +96,10 @@ export async function GET() {
       {
         status: "unhealthy",
         database: "error",
-        aiConfigured: isAiConfigured(),
+        supabasePublicConfigured: true,
+        supabaseAdminConfigured: adminConfigured,
+        adminEmailConfigured,
+        aiConfigured,
         error: error instanceof Error ? error.message : "Unknown error",
       },
       { status: 503 }

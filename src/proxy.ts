@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseUrlConfigured, isUserAdmin } from "@/lib/supabase/roles";
+import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
+import { isUserAdmin } from "@/lib/supabase/roles";
 
 const PUBLIC_ADMIN_PAGE_PATHS = new Set(["/admin/login"]);
 const PUBLIC_ADMIN_API_PATHS = new Set([
@@ -27,7 +28,10 @@ export async function proxy(request: NextRequest) {
   const isLoginPage = PUBLIC_ADMIN_PAGE_PATHS.has(pathname);
   const isApiAdmin = pathname.startsWith("/api/admin");
 
-  if (!isSupabaseUrlConfigured()) {
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseAnonKey = getSupabaseAnonKey();
+
+  if (!supabaseUrl || !supabaseAnonKey) {
     if (isApiAdmin) {
       return NextResponse.json(
         {
@@ -48,10 +52,7 @@ export async function proxy(request: NextRequest) {
 
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
         getAll() {
           return request.cookies.getAll();

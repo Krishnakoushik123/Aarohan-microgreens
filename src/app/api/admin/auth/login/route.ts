@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { z } from "zod";
-import { isSupabaseConfigured } from "@/lib/supabase/server";
+import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { isUserAdmin } from "@/lib/supabase/roles";
 
 const LoginSchema = z.object({
@@ -11,7 +11,10 @@ const LoginSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    if (!isSupabaseConfigured()) {
+    const supabaseUrl = getSupabaseUrl();
+    const supabaseAnonKey = getSupabaseAnonKey();
+
+    if (!supabaseUrl || !supabaseAnonKey) {
       return NextResponse.json(
         {
           success: false,
@@ -41,10 +44,7 @@ export async function POST(request: NextRequest) {
       options: CookieOptions;
     }> = [];
 
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
         cookies: {
           getAll() {
             return request.cookies.getAll();
@@ -64,6 +64,25 @@ export async function POST(request: NextRequest) {
     });
 
     if (error || !data.user) {
+      const msg = (error?.message || "").toLowerCase();
+      const isApiKeyOrUpstreamError =
+        Boolean(error?.status && error.status >= 500) ||
+        msg.includes("api key") ||
+        msg.includes("apikey") ||
+        msg.includes("invalid authentication credentials") ||
+        msg.includes("fetch failed");
+
+      if (isApiKeyOrUpstreamError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Supabase authentication failed due to an API key or upstream connection error. Verify NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your environment variables.",
+          },
+          { status: 503 }
+        );
+      }
+
       return NextResponse.json(
         { success: false, error: "Invalid email or password." },
         { status: 401 }

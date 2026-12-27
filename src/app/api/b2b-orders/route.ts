@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseAdminConfigured } from "@/lib/supabase/server";
+import {
+  getSupabaseServiceRoleIssue,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/server";
 import { z } from "zod";
 import {
   B2B_BUSINESS_TYPES,
@@ -43,6 +46,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error:
+            getSupabaseServiceRoleIssue() ||
             "B2B order database is not configured yet. Please set Supabase environment variables.",
         },
         { status: 503 }

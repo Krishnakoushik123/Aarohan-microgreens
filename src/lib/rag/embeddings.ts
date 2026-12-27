@@ -2,10 +2,22 @@ export const EMBEDDING_DIMENSION = 768;
 
 type EmbeddingTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
 
-function isValidKey(value: string | undefined): value is string {
+function cleanSecret(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || null;
+}
+
+function isValidKey(value: string | null): value is string {
   return Boolean(
     value &&
-      value.trim().length > 10 &&
+      value.length > 10 &&
       !value.includes("your_") &&
       !value.includes("example")
   );
@@ -16,8 +28,9 @@ export function getEmbeddingProvider():
   | { provider: "openai"; apiKey: string }
   | null {
   const geminiKey =
-    process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_AI_API_KEY?.trim();
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+    cleanSecret(process.env.GEMINI_API_KEY) ||
+    cleanSecret(process.env.GOOGLE_AI_API_KEY);
+  const openaiKey = cleanSecret(process.env.OPENAI_API_KEY);
 
   if (isValidKey(geminiKey)) {
     return { provider: "gemini", apiKey: geminiKey };

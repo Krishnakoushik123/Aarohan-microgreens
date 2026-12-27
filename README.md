@@ -80,7 +80,8 @@ npm run build
 
 ## Deploying to Vercel
 
-1. Push this repository to GitHub/GitLab/Bitbucket.
-2. Import the project in **Vercel** (Next.js preset is detected automatically).
-3. Add all required environment variables from `.env.example` under **Project Settings → Environment Variables**.
-4. Deploy. Verify `/api/health` returns `200 OK` (`database: "connected"`) and sign in at `/admin/login`.
+1. Push this repository (`main` branch) to GitHub.
+2. Import or configure the project in **Vercel** (`Next.js` framework preset, Root Directory `.`, Node.js `20.x` or `22.x`).
+3. Add **all** required Production environment variables under **Project Settings → Environment Variables** (including server-side `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAIL`, and `GEMINI_API_KEY`—not only the two `NEXT_PUBLIC_SUPABASE_*` variables).
+4. Run `supabase/migrations/005_pricing_and_rag.sql` in **Supabase SQL Editor** if you haven't already.
+5. Trigger a fresh **Redeploy** (with build cache cleared if updating `NEXT_PUBLIC_*` variables) so Next.js bakes public env vars cleanly and connects server routes. Verify `/api/health` returns `200 OK` (`status: "healthy"`) and sign in at `/admin/login`.
